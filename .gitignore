@@ -1,24 +1,43 @@
-# Python cache
+# =====================
+# Python
+# =====================
 __pycache__/
 *.pyc
 
+# =====================
 # Virtual environments
-venv/
+# =====================
 .venv/
+venv/
 
-# Data & datasets
-data/
+# =====================
+# Datasets
+# =====================
 CIFAR-10-C/
+data/
+*.tar
+*.zip
 
+# =====================
 # Model checkpoints
+# =====================
 *.pth
-*.pt
-*.ckpt
-
-# Experiment logs
-logs/
+checkpoints/
+checkpoints_fedavg/
 runs/
-wandb/
 
+# =====================
+# Logs
+# =====================
+*.log
+metrics.jsonl
+
+# =====================
+# Cursor / VS Code
+# =====================
+.vscode/
+
+# =====================
 # OS junk
+# =====================
 .DS_Store
