@@ -1,3 +1,4 @@
+<<<<<<< Updated upstream
 # =====================
 # Python
 # =====================
@@ -13,19 +14,35 @@ venv/
 # =====================
 # Datasets
 # =====================
+=======
+# Python
+__pycache__/
+*.pyc
+
+# Virtual env
+.venv/
+venv/
+
+# Datasets
+>>>>>>> Stashed changes
 CIFAR-10-C/
 data/
 *.tar
 *.zip
 
+<<<<<<< Updated upstream
 # =====================
 # Model checkpoints
 # =====================
+=======
+# Checkpoints / runs
+>>>>>>> Stashed changes
 *.pth
 checkpoints/
 checkpoints_fedavg/
 runs/
 
+<<<<<<< Updated upstream
 # =====================
 # Logs
 # =====================
@@ -40,4 +57,14 @@ metrics.jsonl
 # =====================
 # OS junk
 # =====================
+=======
+# Logs
+*.log
+metrics.jsonl
+
+# Editor
+.vscode/
+
+# OS
+>>>>>>> Stashed changes
 .DS_Store
