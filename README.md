@@ -46,6 +46,8 @@ All methods share the same backbone architecture and data splits to ensure fair 
 - FedAvg, FedBN, and FedTTA baselines are complete.
 - FedProx baseline is implemented and under evaluation.
 - Initial results indicate that **test-time adaptation substantially improves robustness under fog corruption** compared to optimization-based federated baselines.
+- FedProx was evaluated up to ~25 rounds (μ = 0.01) and showed significantly lower robustness under fog corruption compared to FedAvg and FedTTA.
+
 
 ---
 
