@@ -46,6 +46,14 @@ These results report final fog accuracy after 10 communication rounds under diff
 
 # Non-IID Baseline Results (50 Rounds)
 
+## FedSGD (Local Epochs = 1)
+
+- **Class Imbalance (Dirichlet, α = 0.5):** 81.72%
+- **Data Volume Imbalance (100–2000 samples/client):** 75.92%
+- **Integrated Imbalance (Dirichlet + Volume):** 77.22%
+
+---
+
 ## FedBN (Local Epochs = 20)
 
 - **Class Imbalance (Dirichlet, α = 0.5):** 81.23%
