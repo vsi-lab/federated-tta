@@ -1,208 +1,287 @@
-import os
-import json
-import copy
-import torch
-import random
+import os, json, copy, random
 import numpy as np
-from torch import nn, optim
-from torchvision import datasets, transforms, models
-from torch.utils.data import DataLoader, Subset
+import torch
+import torch.nn as nn
+import torch.optim as optim
+import torchvision
+import torchvision.transforms as transforms
+from torchvision import models
+from torch.utils.data import DataLoader, Subset, TensorDataset
+from tqdm import tqdm
 
-# --------------------
+from noniid_utils import dirichlet_partition, volume_imbalance
+
+
+# -----------------------------
 # Utils
-# --------------------
-def set_seed(seed=42):
+# -----------------------------
+SEED = 42
+
+def set_seed(seed=SEED):
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
     torch.cuda.manual_seed_all(seed)
 
-# --------------------
-# Data
-# --------------------
-def get_cifar10_client_loaders(num_clients, batch_size=128):
-    transform = transforms.Compose([
-        transforms.ToTensor(),
-        transforms.Normalize((0.5,), (0.5,))
-    ])
 
-    dataset = datasets.CIFAR10(root="./data", train=True, download=True, transform=transform)
-    indices = np.array_split(np.arange(len(dataset)), num_clients)
+def atomic_torch_save(state, path):
+    tmp = path + ".tmp"
+    torch.save(state, tmp)
+    with open(tmp, "rb") as f:
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
 
-    loaders = []
-    sizes = []
 
-    for idx in indices:
-        subset = Subset(dataset, idx)
-        loaders.append(DataLoader(subset, batch_size=batch_size, shuffle=True))
-        sizes.append(len(idx))
-
-    return loaders, sizes
-
-def get_fog_loader(batch_size=256):
-    transform = transforms.Compose([
-        transforms.ToTensor(),
-        transforms.Normalize((0.5,), (0.5,))
-    ])
-
-    fog = np.load("CIFAR-10-C/fog.npy")
-    labels = np.load("CIFAR-10-C/labels.npy")
-
-    fog = fog[40000:50000]
-    labels = labels[40000:50000]
-
-    class FogDataset(torch.utils.data.Dataset):
-        def __len__(self):
-            return len(fog)
-        def __getitem__(self, idx):
-            return transform(fog[idx]), labels[idx]
-
-    return DataLoader(FogDataset(), batch_size=batch_size, shuffle=False)
-
-# --------------------
-# Model
-# --------------------
+# -----------------------------
+# Model / Data
+# -----------------------------
 def build_model(device):
-    model = models.resnet18(num_classes=10)
-
-    # adding CIFAR-10 modification
-    model.conv1 = nn.Conv2d(
-        3, 64, kernel_size=3, stride=1, padding=1, bias=False
-    )
+    model = models.resnet18(weights=None, num_classes=10)
+    model.conv1 = nn.Conv2d(3, 64, kernel_size=3, stride=1, padding=1, bias=False)
     model.maxpool = nn.Identity()
-
     return model.to(device)
 
-# --------------------
-# FedAvg aggregation
-# --------------------
-def fedavg(global_state, client_states, client_sizes):
-    total = sum(client_sizes)
-    new_state = {}
 
-    for k in global_state.keys():
-        new_state[k] = sum(
-            client_states[i][k].float() * (client_sizes[i] / total)
-            for i in range(len(client_states))
-        ).type_as(global_state[k])
+def get_cifar10_train_dataset(root="./data"):
+    transform = transforms.Compose([
+        transforms.RandomHorizontalFlip(),
+        transforms.RandomCrop(32, padding=4),
+        transforms.ToTensor(),
+        transforms.Normalize((0.4914, 0.4822, 0.4465),
+                             (0.2470, 0.2435, 0.2616)),
+    ])
+    ds = torchvision.datasets.CIFAR10(root=root, train=True, download=True, transform=transform)
+    return ds
 
-    return new_state
 
-# --------------------
-# Training (FedProx)
-# --------------------
-def train_one_epoch(model, loader, device, global_model, mu):
+def make_client_loaders_from_indices(dataset, client_indices, batch_size=128):
+    loaders, sizes = [], []
+    for idx in client_indices:
+        subset = Subset(dataset, idx)
+        loader = DataLoader(subset, batch_size=batch_size, shuffle=True, num_workers=2, pin_memory=True)
+        loaders.append(loader)
+        sizes.append(len(subset))
+    return loaders, sizes
+
+
+def sample_client_indices(dataset, num_clients, noniid_mode="iid", alpha=0.5, min_size=100, max_size=2000):
+    labels = np.array(dataset.targets)
+    n = len(dataset)
+
+    if noniid_mode == "iid":
+        indices = np.random.permutation(n)
+        splits = np.array_split(indices, num_clients)
+        return [s.tolist() for s in splits]
+
+    if noniid_mode == "dirichlet":
+        return dirichlet_partition(labels, num_clients=num_clients, alpha=alpha)
+
+    if noniid_mode == "volume":
+        base = sample_client_indices(dataset, num_clients=num_clients, noniid_mode="iid")
+        return volume_imbalance(base, min_size=min_size, max_size=max_size)
+
+    if noniid_mode == "integrated":
+        client_indices = dirichlet_partition(labels, num_clients=num_clients, alpha=alpha)
+        return volume_imbalance(client_indices, min_size=min_size, max_size=max_size)
+
+    raise ValueError(f"Unknown noniid_mode: {noniid_mode}")
+
+
+def get_fog_loader(batch_size=100):
+    data = np.load("CIFAR-10-C/fog.npy")
+    labels = np.load("CIFAR-10-C/labels.npy")
+
+    transform = transforms.Compose([
+        transforms.ToTensor(),
+        transforms.Normalize((0.4914, 0.4822, 0.4465),
+                             (0.2470, 0.2435, 0.2616)),
+    ])
+
+    x = torch.stack([transform(img) for img in data])
+    y = torch.tensor(labels, dtype=torch.long)
+
+    ds = TensorDataset(x, y)
+    loader = DataLoader(ds, batch_size=batch_size, shuffle=False, num_workers=2, pin_memory=True)
+    return loader
+
+
+# -----------------------------
+# FedProx (local update)
+# -----------------------------
+def train_one_epoch_fedprox(model, global_model, loader, device, lr=1e-3, mu=0.01):
     model.train()
     criterion = nn.CrossEntropyLoss()
-    optimizer = optim.SGD(model.parameters(), lr=0.01, momentum=0.9)
+    optimizer = optim.SGD(model.parameters(), lr=lr, momentum=0.9, weight_decay=5e-4)
 
     total_loss = 0.0
+    total = 0
 
-    for x, y in loader:
-        x, y = x.to(device), y.to(device)
-        optimizer.zero_grad()
+    for inputs, targets in loader:
+        inputs = inputs.to(device, non_blocking=True)
+        targets = targets.to(device, non_blocking=True)
 
-        out = model(x)
-        ce_loss = criterion(out, y)
+        optimizer.zero_grad(set_to_none=True)
+        outputs = model(inputs)
+        loss = criterion(outputs, targets)
 
-        prox_loss = 0.0
-        for p, gp in zip(model.parameters(), global_model.parameters()):
-            prox_loss += torch.norm(p - gp) ** 2
+        # proximal penalty: keep local close to global
+        prox = 0.0
+        for p, pg in zip(model.parameters(), global_model.parameters()):
+            prox = prox + torch.sum((p - pg.detach()) ** 2)
 
-        loss = ce_loss + (mu / 2) * prox_loss
+        loss = loss + (mu / 2.0) * prox
         loss.backward()
         optimizer.step()
 
-        total_loss += loss.item()
+        bs = targets.size(0)
+        total_loss += loss.item() * bs
+        total += bs
 
-    return total_loss / len(loader)
+    return total_loss / max(total, 1)
 
-# --------------------
-# Evaluation
-# --------------------
+
+@torch.no_grad()
 def eval_fog(model, loader, device):
     model.eval()
-    correct, total = 0, 0
-    loss_fn = nn.CrossEntropyLoss()
-    loss_sum = 0.0
+    criterion = nn.CrossEntropyLoss()
 
-    with torch.no_grad():
-        for x, y in loader:
-            x, y = x.to(device), y.to(device)
-            out = model(x)
-            loss_sum += loss_fn(out, y).item()
-            pred = out.argmax(dim=1)
-            correct += (pred == y).sum().item()
-            total += y.size(0)
+    correct = 0
+    total = 0
+    total_loss = 0.0
 
-    return 100 * correct / total, loss_sum / len(loader)
+    for inputs, targets in loader:
+        inputs = inputs.to(device, non_blocking=True)
+        targets = targets.to(device, non_blocking=True)
 
-# --------------------
+        outputs = model(inputs)
+        loss = criterion(outputs, targets)
+
+        bs = targets.size(0)
+        total_loss += loss.item() * bs
+        total += bs
+        preds = outputs.argmax(dim=1)
+        correct += (preds == targets).sum().item()
+
+    acc = 100.0 * correct / max(total, 1)
+    avg_loss = total_loss / max(total, 1)
+    return acc, avg_loss
+
+
+def fedavg(global_state, client_states, client_sizes):
+    new_state = copy.deepcopy(global_state)
+    total = float(sum(client_sizes))
+    for k in new_state.keys():
+        new_state[k] = sum(
+            (client_states[i][k].float() * (client_sizes[i] / total))
+            for i in range(len(client_states))
+        ).type_as(new_state[k])
+    return new_state
+
+
+# -----------------------------
 # Main
-# --------------------
+# -----------------------------
 def main():
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--num_clients", type=int, default=5)
+    parser.add_argument("--rounds", type=int, default=50)
+    parser.add_argument("--local_epochs", type=int, default=20)
+    parser.add_argument("--save_every", type=int, default=5)
+    parser.add_argument("--mu", type=float, default=0.01)
+
+    parser.add_argument("--noniid_mode", type=str, default="iid",
+                        choices=["iid", "dirichlet", "volume", "integrated"])
+    parser.add_argument("--alpha", type=float, default=0.5)
+    parser.add_argument("--min_size", type=int, default=100)
+    parser.add_argument("--max_size", type=int, default=2000)
+
+    args = parser.parse_args()
     set_seed()
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print("Using device:", device)
 
-    num_clients = 3
-    rounds = 50
-    local_epochs = 20
-    mu = 0.01
-    save_every = 5
+    exp_name = f"fedprox_mu{args.mu}_le{args.local_epochs}_{args.noniid_mode}"
+    if args.noniid_mode in ["dirichlet", "integrated"]:
+        exp_name += f"_a{args.alpha}"
+    if args.noniid_mode in ["volume", "integrated"]:
+        exp_name += f"_v{args.min_size}-{args.max_size}"
 
-    os.makedirs("checkpoints_fedprox", exist_ok=True)
+    out_dir = f"checkpoints_{exp_name}"
+    os.makedirs(out_dir, exist_ok=True)
+    metrics_path = os.path.join(out_dir, "metrics.jsonl")
+    if not os.path.exists(metrics_path):
+        open(metrics_path, "w").close()
 
-    client_loaders, client_sizes = get_cifar10_client_loaders(num_clients)
+    train_dataset = get_cifar10_train_dataset(root="./data")
     fog_loader = get_fog_loader()
 
     global_model = build_model(device)
     global_model.load_state_dict(torch.load("cifar10_resnet18.pth", map_location=device))
     global_state = copy.deepcopy(global_model.state_dict())
 
-    metrics_path = "checkpoints_fedprox/metrics.jsonl"
-    open(metrics_path, "w").close()
+    for r in range(1, args.rounds + 1):
+        # resample every round (Hunmin requirement)
+        client_indices = sample_client_indices(
+            dataset=train_dataset,
+            num_clients=args.num_clients,
+            noniid_mode=args.noniid_mode,
+            alpha=args.alpha,
+            min_size=args.min_size,
+            max_size=args.max_size
+        )
+        client_loaders, client_sizes = make_client_loaders_from_indices(
+            train_dataset, client_indices, batch_size=128
+        )
 
-    for r in range(1, rounds + 1):
         client_states = []
         client_losses = []
 
-        for c in range(num_clients):
+        # local training
+        global_model.load_state_dict(global_state)
+        for c in range(args.num_clients):
             model = build_model(device)
             model.load_state_dict(global_state)
 
             loss = 0.0
-            for _ in range(local_epochs):
-                loss = train_one_epoch(model, client_loaders[c], device, global_model, mu)
+            for _ in range(args.local_epochs):
+                loss = train_one_epoch_fedprox(model, global_model, client_loaders[c], device, lr=1e-3, mu=args.mu)
 
             client_losses.append(loss)
             client_states.append(copy.deepcopy(model.state_dict()))
 
+        # aggregate (FedAvg of weights)
         global_state = fedavg(global_state, client_states, client_sizes)
         global_model.load_state_dict(global_state)
 
         fog_acc, fog_loss = eval_fog(global_model, fog_loader, device)
 
         ckpt = None
-        if r % save_every == 0 or r == rounds:
-            ckpt = f"checkpoints_fedprox/round_{r:03d}.pth"
-            torch.save(global_state, ckpt)
+        if (r % args.save_every == 0) or (r == args.rounds):
+            ckpt = os.path.join(out_dir, f"round_{r:03d}.pth")
+            atomic_torch_save(global_state, ckpt)
 
         log = {
             "round": r,
             "fog_acc": fog_acc,
             "fog_loss": fog_loss,
             "client_loss": client_losses,
-            "checkpoint": ckpt
+            "checkpoint": ckpt,
+            "mu": args.mu,
+            "noniid_mode": args.noniid_mode,
+            "alpha": args.alpha,
+            "min_size": args.min_size,
+            "max_size": args.max_size,
         }
 
-        print(f"[FedProx μ={mu} Round {r:03d}] fog_acc={fog_acc:.2f}%")
+        print(f"[FedProx {args.noniid_mode} Round {r:03d}] fog_acc={fog_acc:.2f}%")
 
         with open(metrics_path, "a") as f:
             f.write(json.dumps(log) + "\n")
 
     print("FedProx complete. Metrics:", metrics_path)
+
 
 if __name__ == "__main__":
     main()

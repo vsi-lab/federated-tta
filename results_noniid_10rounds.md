@@ -47,3 +47,5 @@ These results report final fog accuracy after 10 communication rounds under diff
 - Per-round non-IID resampling (as required)
 - CIFAR-10 training, CIFAR-10-C (fog) evaluation
 - Pretrained ResNet-18 trained on CIFAR-10
+
+- **FedBN Class Imbalance (Dirichlet, α=0.5) — 50 rounds:** <PASTE_FINAL_ACC>%
