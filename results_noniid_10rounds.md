@@ -42,10 +42,24 @@ These results report final fog accuracy after 10 communication rounds under diff
 - **Integrated Imbalance (α=0.5, 100–2000):** 81.74%
 
 
+---
+
+# Non-IID Baseline Results (50 Rounds)
+
+## FedBN (Local Epochs = 20)
+
+- **Class Imbalance (Dirichlet, α = 0.5):** 81.23%
+- **Data Volume Imbalance (100–2000 samples/client):** 81.05%
+- **Integrated Imbalance (Dirichlet + Volume):** 80.23%
+
+
+
+
+
+
 **Notes:**
 - 5 clients
 - Per-round non-IID resampling (as required)
 - CIFAR-10 training, CIFAR-10-C (fog) evaluation
 - Pretrained ResNet-18 trained on CIFAR-10
 
-- **FedBN Class Imbalance (Dirichlet, α=0.5) — 50 rounds:** <PASTE_FINAL_ACC>%
