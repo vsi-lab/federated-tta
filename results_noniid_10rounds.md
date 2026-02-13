@@ -60,9 +60,13 @@ These results report final fog accuracy after 10 communication rounds under diff
 - **Data Volume Imbalance (100–2000 samples/client):** 81.05%
 - **Integrated Imbalance (Dirichlet + Volume):** 80.23%
 
+---
 
+## FedAvg (Local Epochs = 20)
 
-
+- **Class Imbalance (Dirichlet, α = 0.5):** 83.48%
+- **Data Volume Imbalance (100–2000 samples/client):** 80.77%
+- **Integrated Imbalance (Dirichlet + Volume):** 81.45%
 
 
 **Notes:**
