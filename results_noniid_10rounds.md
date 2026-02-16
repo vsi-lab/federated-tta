@@ -68,6 +68,21 @@ These results report final fog accuracy after 10 communication rounds under diff
 - **Data Volume Imbalance (100–2000 samples/client):** 80.77%
 - **Integrated Imbalance (Dirichlet + Volume):** 81.45%
 
+---
+
+## FedProx (μ = 0.01, Local Epochs = 20)
+- **Class Imbalance (Dirichlet, α = 0.5):** 82.95%
+- **Data Volume Imbalance (100–2000 samples/client):** 80.76%
+- **Integrated Imbalance (Dirichlet + Volume):** 81.46%
+
+---
+
+## FedTTA (Local Epochs = 20) — report **after TTA** accuracy
+- **Class Imbalance (Dirichlet, α = 0.5):** 86.36%
+- **Data Volume Imbalance (100–2000 samples/client):** 83.39%
+- **Integrated Imbalance (Dirichlet + Volume):** 83.47%
+
+------------
 
 **Notes:**
 - 5 clients
