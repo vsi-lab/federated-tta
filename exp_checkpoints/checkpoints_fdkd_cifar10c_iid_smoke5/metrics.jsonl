@@ -1,0 +1,5 @@
+{"round": 1, "before_acc": 74.874, "after_acc": 73.736, "avg_loss": 0.12468248683534847}
+{"round": 2, "before_acc": 73.736, "after_acc": 73.632, "avg_loss": 0.0196644855091419}
+{"round": 3, "before_acc": 73.632, "after_acc": 73.774, "avg_loss": 0.02194153986093176}
+{"round": 4, "before_acc": 73.774, "after_acc": 74.0, "avg_loss": 0.01928305953057318}
+{"round": 5, "before_acc": 74.0, "after_acc": 74.036, "avg_loss": 0.02001286957860936}

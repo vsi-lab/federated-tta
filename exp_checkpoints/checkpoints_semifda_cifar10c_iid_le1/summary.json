@@ -1,0 +1,14 @@
+{
+  "method": "semifda",
+  "dataset": "cifar10c_fog",
+  "setting": "iid",
+  "selection_metric": "after_acc",
+  "best_round": 6,
+  "best_after_acc": 78.946,
+  "best_before_acc": 78.736,
+  "best_after_loss": 0.6454281706809998,
+  "final_round": 50,
+  "final_after_acc": 75.164,
+  "final_before_acc": 75.468,
+  "final_after_loss": 0.8778479455709457
+}

@@ -1,0 +1,15 @@
+{"round": 1, "before_acc": 74.874, "after_acc": 73.734, "avg_loss": 0.12468223118140727}
+{"round": 2, "before_acc": 73.734, "after_acc": 73.63, "avg_loss": 0.01966463182699171}
+{"round": 3, "before_acc": 73.63, "after_acc": 73.77, "avg_loss": 0.02194139380833205}
+{"round": 4, "before_acc": 73.77, "after_acc": 73.994, "avg_loss": 0.019283128997806133}
+{"round": 5, "before_acc": 73.994, "after_acc": 74.038, "avg_loss": 0.02001283020311613}
+{"round": 6, "before_acc": 74.038, "after_acc": 74.168, "avg_loss": 0.02088470443187258}
+{"round": 7, "before_acc": 74.168, "after_acc": 74.236, "avg_loss": 0.019359612496734797}
+{"round": 8, "before_acc": 74.236, "after_acc": 74.508, "avg_loss": 0.01833818117510292}
+{"round": 9, "before_acc": 74.508, "after_acc": 74.444, "avg_loss": 0.01850555814991269}
+{"round": 10, "before_acc": 74.444, "after_acc": 74.266, "avg_loss": 0.018810989873931754}
+{"round": 11, "before_acc": 74.266, "after_acc": 74.416, "avg_loss": 0.019631376048502854}
+{"round": 12, "before_acc": 74.416, "after_acc": 74.29, "avg_loss": 0.018884943414455915}
+{"round": 13, "before_acc": 74.29, "after_acc": 74.572, "avg_loss": 0.018346448782006208}
+{"round": 14, "before_acc": 74.572, "after_acc": 74.626, "avg_loss": 0.017910451844004513}
+{"round": 15, "before_acc": 74.626, "after_acc": 74.67, "avg_loss": 0.0179269550238512}

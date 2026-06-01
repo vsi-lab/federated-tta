@@ -244,7 +244,7 @@ def main():
     if args.noniid_mode in ["volume", "integrated"]:
         exp_name += f"_v{args.min_size}-{args.max_size}"
 
-    out_dir = f"checkpoints_{exp_name}"
+    out_dir = f"exp_checkpoints/checkpoints_{exp_name}"
     os.makedirs(out_dir, exist_ok=True)
     metrics_path = os.path.join(out_dir, "metrics.jsonl")
     if not os.path.exists(metrics_path):

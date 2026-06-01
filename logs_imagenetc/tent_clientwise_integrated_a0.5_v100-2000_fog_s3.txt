@@ -1,0 +1,8 @@
+Eval meta: {'dataset': 'imagenetc', 'corruption': 'fog', 'severity': 3, 'num_classes': 1000, 'input_size': 224, 'norm': {'mean': (0.485, 0.456, 0.406), 'std': (0.229, 0.224, 0.225)}, 'root': '/root/datasets/imagenet-c/fog/3'}
+[Client 0] n=1409 before=34.78% after=50.75%
+[Client 1] n=845 before=31.36% after=47.34%
+[Client 2] n=923 before=34.78% after=49.84%
+[Client 3] n=515 before=29.71% after=39.42%
+[Client 4] n=616 before=29.38% after=43.83%
+[TENT-clientwise integrated] weighted_before=32.73% weighted_after=47.54%
+Saved: checkpoints_tent_imagenetc/metrics_fog_s3_integrated_a0.5_v100-2000.json

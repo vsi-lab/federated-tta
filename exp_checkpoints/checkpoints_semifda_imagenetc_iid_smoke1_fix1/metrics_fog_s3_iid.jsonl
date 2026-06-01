@@ -1,0 +1,1 @@
+{"round": 1, "corruption": "fog", "severity": 3, "num_clients": 5, "noniid_mode": "iid", "alpha": 0.5, "min_size": 100, "max_size": 2000, "acc_before": 33.494, "acc_after": 33.49, "local_steps": 1, "lr": 1e-05, "avg_client_loss": 8.866551723940574e-08, "client_sizes": [10000, 10000, 10000, 10000, 10000]}

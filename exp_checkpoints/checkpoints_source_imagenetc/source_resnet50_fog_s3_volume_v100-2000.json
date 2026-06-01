@@ -1,0 +1,63 @@
+{
+  "dataset": "imagenetc",
+  "corruption": "fog",
+  "severity": 3,
+  "model": "resnet50",
+  "noniid_mode": "volume",
+  "alpha": null,
+  "min_size": 100,
+  "max_size": 2000,
+  "weighted_acc": 61.67532986805278,
+  "per_client": [
+    {
+      "client": 0,
+      "n": 1409,
+      "acc": 60.9652235628105,
+      "loss": 2.2743873924461133
+    },
+    {
+      "client": 1,
+      "n": 1045,
+      "acc": 62.48803827751196,
+      "loss": 2.184850345958363
+    },
+    {
+      "client": 2,
+      "n": 319,
+      "acc": 56.426332288401255,
+      "loss": 2.3708414426044238
+    },
+    {
+      "client": 3,
+      "n": 1473,
+      "acc": 62.6612355736592,
+      "loss": 2.154136426579928
+    },
+    {
+      "client": 4,
+      "n": 756,
+      "acc": 62.16931216931217,
+      "loss": 2.134546612936353
+    }
+  ],
+  "meta": {
+    "dataset": "imagenetc",
+    "corruption": "fog",
+    "severity": 3,
+    "num_classes": 1000,
+    "input_size": 224,
+    "norm": {
+      "mean": [
+        0.485,
+        0.456,
+        0.406
+      ],
+      "std": [
+        0.229,
+        0.224,
+        0.225
+      ]
+    },
+    "root": "/root/datasets/imagenet-c/fog/3"
+  }
+}

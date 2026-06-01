@@ -11,6 +11,7 @@ from torch.utils.data import DataLoader, Subset, TensorDataset
 # allow importing from repo root when running as script
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from noniid_utils import dirichlet_partition, volume_imbalance
+from datasets.choose_data import choose_eval_loader
 
 SEED = 42
 
@@ -28,6 +29,7 @@ def atomic_torch_save(state, path):
     os.replace(tmp, path)
 
 def build_model(device):
+    # CIFAR-style ResNet18 head (10 classes)
     model = models.resnet18(weights=None, num_classes=10)
     model.conv1 = nn.Conv2d(3, 64, kernel_size=3, stride=1, padding=1, bias=False)
     model.maxpool = nn.Identity()
@@ -74,6 +76,8 @@ def sample_client_indices(dataset, num_clients, noniid_mode="iid", alpha=0.5,
 
     raise ValueError(f"Unknown noniid_mode: {noniid_mode}")
 
+# --- KEEP THIS (COMMENTED) FOR REFERENCE / BACKWARD COMPAT ---
+'''
 def get_fog_loader(batch_size=100):
     data = np.load("CIFAR-10-C/fog.npy")
     labels = np.load("CIFAR-10-C/labels.npy")
@@ -88,6 +92,23 @@ def get_fog_loader(batch_size=100):
     y = torch.tensor(labels, dtype=torch.long)
     ds = TensorDataset(x, y)
     return DataLoader(ds, batch_size=batch_size, shuffle=False, num_workers=2, pin_memory=True)
+'''
+# ------------------------------------------------------------
+
+def get_eval_loader(eval_dataset="cifar10c", corruption="fog", severity=3, batch_size=100):
+    """
+    Unified corruption evaluation loader:
+      - cifar10c ignores severity (kept for a consistent CLI)
+      - imagenetc uses severity (1..5)
+    """
+    loader, meta = choose_eval_loader(
+        dataset=eval_dataset,
+        corruption=corruption,
+        severity=severity,
+        batch_size=batch_size
+    )
+    print("Eval meta:", meta)
+    return loader, meta
 
 def train_one_epoch(model, loader, device, lr=1e-3):
     model.train()
@@ -112,7 +133,7 @@ def train_one_epoch(model, loader, device, lr=1e-3):
     return total_loss / max(total, 1)
 
 @torch.no_grad()
-def eval_fog(model, loader, device):
+def eval_corruption(model, loader, device):
     model.eval()
     criterion = nn.CrossEntropyLoss()
 
@@ -159,6 +180,16 @@ def main():
     parser.add_argument("--min_size", type=int, default=100)
     parser.add_argument("--max_size", type=int, default=2000)
 
+    # unified eval switches
+    parser.add_argument("--eval_dataset", type=str, default="cifar10c",
+                        choices=["cifar10c", "imagenetc"])
+    parser.add_argument("--corruption", type=str, default="fog")
+    parser.add_argument("--severity", type=int, default=3)   # only used for imagenetc
+    parser.add_argument("--eval_batch_size", type=int, default=100)
+
+    # model checkpoint
+    parser.add_argument("--model_ckpt", type=str, default="cifar10_resnet18.pth")
+
     args = parser.parse_args()
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -170,17 +201,29 @@ def main():
     if args.noniid_mode in ["volume", "integrated"]:
         exp_name += f"_v{args.min_size}-{args.max_size}"
 
-    out_dir = f"checkpoints_{exp_name}"
+    # include eval dataset info in out_dir so runs don’t overwrite each other
+    exp_name += f"__eval-{args.eval_dataset}-{args.corruption}"
+    if args.eval_dataset == "imagenetc":
+        exp_name += f"-s{args.severity}"
+
+    out_dir = f"exp_checkpoints/checkpoints_{exp_name}"
     os.makedirs(out_dir, exist_ok=True)
     metrics_path = os.path.join(out_dir, "metrics.jsonl")
     if not os.path.exists(metrics_path):
         open(metrics_path, "w").close()
 
     train_dataset = get_cifar10_train_dataset(root="./data")
-    fog_loader = get_fog_loader()
+
+    # corruption eval loader (CIFAR-10-C or ImageNet-C)
+    eval_loader, eval_meta = get_eval_loader(
+        eval_dataset=args.eval_dataset,
+        corruption=args.corruption,
+        severity=args.severity,
+        batch_size=args.eval_batch_size
+    )
 
     global_model = build_model(device)
-    global_model.load_state_dict(torch.load("cifar10_resnet18.pth", map_location=device))
+    global_model.load_state_dict(torch.load(args.model_ckpt, map_location=device))
     global_state = copy.deepcopy(global_model.state_dict())
 
     for r in range(1, args.rounds + 1):
@@ -211,7 +254,7 @@ def main():
         global_state = fedavg(global_state, client_states, client_sizes)
         global_model.load_state_dict(global_state)
 
-        fog_acc, fog_loss = eval_fog(global_model, fog_loader, device)
+        eval_acc, eval_loss = eval_corruption(global_model, eval_loader, device)
 
         ckpt = None
         if (r % args.save_every == 0) or (r == args.rounds):
@@ -220,8 +263,9 @@ def main():
 
         log = {
             "round": r,
-            "fog_acc": fog_acc,
-            "fog_loss": fog_loss,
+            "eval_acc": eval_acc,
+            "eval_loss": eval_loss,
+            "eval_meta": eval_meta,
             "client_loss": client_losses,
             "client_sizes": client_sizes,
             "checkpoint": ckpt,
@@ -229,9 +273,14 @@ def main():
             "alpha": args.alpha,
             "min_size": args.min_size,
             "max_size": args.max_size,
+            "model_ckpt": args.model_ckpt,
         }
 
-        print(f"[FedSGD {args.noniid_mode} Round {r:03d}] fog_acc={fog_acc:.2f}%")
+        tag = f"{args.eval_dataset}:{args.corruption}"
+        if args.eval_dataset == "imagenetc":
+            tag += f":s{args.severity}"
+        print(f"[FedSGD {args.noniid_mode} Round {r:03d}] {tag}_acc={eval_acc:.2f}%")
+
         with open(metrics_path, "a") as f:
             f.write(json.dumps(log) + "\n")
 

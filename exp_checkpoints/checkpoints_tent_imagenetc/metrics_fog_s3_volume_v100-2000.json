@@ -1,0 +1,53 @@
+{
+  "dataset": "imagenetc",
+  "corruption": "fog",
+  "severity": 3,
+  "num_clients": 5,
+  "noniid_mode": "volume",
+  "alpha": 0.5,
+  "min_size": 100,
+  "max_size": 2000,
+  "steps": 200,
+  "lr": 0.0001,
+  "client_sizes": [
+    1409,
+    1045,
+    319,
+    1473,
+    756
+  ],
+  "weighted_before": 34.34626149540183,
+  "weighted_after": 48.860455817672936,
+  "per_client": [
+    {
+      "client": 0,
+      "n": 1409,
+      "acc_before": 32.00851667849539,
+      "acc_after": 49.18381831085877
+    },
+    {
+      "client": 1,
+      "n": 1045,
+      "acc_before": 35.98086124401914,
+      "acc_after": 51.004784688995215
+    },
+    {
+      "client": 2,
+      "n": 319,
+      "acc_before": 32.60188087774295,
+      "acc_after": 37.30407523510972
+    },
+    {
+      "client": 3,
+      "n": 1473,
+      "acc_before": 34.82688391038697,
+      "acc_after": 50.237610319076715
+    },
+    {
+      "client": 4,
+      "n": 756,
+      "acc_before": 36.24338624338624,
+      "acc_after": 47.48677248677249
+    }
+  ]
+}

@@ -72,15 +72,15 @@ def make_client_loaders_from_indices(dataset, client_indices, batch_size=128):
     return loaders, sizes
 
 
-def get_fog_loader(batch_size=100):
+def get_cifar10c_loader(corruption="fog", batch_size=100):
     """
-    CIFAR-10-C fog corruption loader.
+    CIFAR-10-C corruption loader.
     Expects:
-      CIFAR-10-C/fog.npy
+      CIFAR-10-C/<corruption>.npy
       CIFAR-10-C/labels.npy
     """
-    data = np.load("CIFAR-10-C/fog.npy")       # (10000, 32, 32, 3)
-    labels = np.load("CIFAR-10-C/labels.npy")  # (10000,)
+    data = np.load(f"CIFAR-10-C/{corruption}.npy")       # (10000, 32, 32, 3)
+    labels = np.load("CIFAR-10-C/labels.npy")            # (10000,)
 
     transform = transforms.Compose([
         transforms.ToTensor(),
@@ -266,6 +266,7 @@ def main():
     parser.add_argument("--tta_steps", type=int, default=1,
                         help="How many passes over fog loader to adapt each round")
     parser.add_argument("--tta_lr", type=float, default=1e-3)
+    parser.add_argument("--corruption", type=str, default="fog", choices=["fog","snow","frost","brightness"])
 
     args = parser.parse_args()
 
@@ -274,12 +275,12 @@ def main():
     print("Using device:", device)
 
     # Output naming
-    exp_name = f"fedtta_le{args.local_epochs}_{args.noniid_mode}"
+    exp_name = f"fedtta_{args.corruption}_c{args.num_clients}_r{args.rounds}_le{args.local_epochs}_{args.noniid_mode}"
     if args.noniid_mode in ["dirichlet", "integrated"]:
         exp_name += f"_a{args.alpha}"
     if args.noniid_mode in ["volume", "integrated"]:
         exp_name += f"_v{args.min_size}-{args.max_size}"
-    out_dir = f"checkpoints_{exp_name}"
+    out_dir = f"exp_checkpoints/checkpoints_{exp_name}"
     os.makedirs(out_dir, exist_ok=True)
 
     metrics_path = os.path.join(out_dir, "metrics.jsonl")
@@ -288,7 +289,7 @@ def main():
 
     # Data
     train_dataset = get_cifar10_train_dataset(root="./data")
-    fog_loader = get_fog_loader()
+    fog_loader = get_cifar10c_loader(corruption=args.corruption)
 
     # Init global model from pretrained
     global_model = build_model(device)

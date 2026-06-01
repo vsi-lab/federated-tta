@@ -1,0 +1,7 @@
+Eval meta: {'dataset': 'imagenetc', 'corruption': 'fog', 'severity': 3, 'num_classes': 1000, 'input_size': 224, 'norm': {'mean': (0.485, 0.456, 0.406), 'std': (0.229, 0.224, 0.225)}, 'root': '/root/datasets/imagenet-c/fog/3'}
+[FedBN-rounds dirichlet Round 001] before=33.49% after=52.50%
+[FedBN-rounds dirichlet Round 002] before=52.50% after=52.51%
+[FedBN-rounds dirichlet Round 003] before=52.51% after=52.27%
+[FedBN-rounds dirichlet Round 004] before=52.27% after=52.45%
+[FedBN-rounds dirichlet Round 005] before=52.45% after=52.41%
+Done. Metrics: checkpoints_fedbn_imagenetc_rounds/metrics_fog_s3_dirichlet_a0.5.jsonl

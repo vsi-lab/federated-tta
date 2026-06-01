@@ -68,3 +68,8 @@ metrics.jsonl
 # OS
 >>>>>>> Stashed changes
 .DS_Store
+
+logs_tiny/
+*.pt
+*.ckpt
+*.bak
