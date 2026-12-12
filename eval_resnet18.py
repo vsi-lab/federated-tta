@@ -11,8 +11,8 @@ def main():
     print("Using device:", device)
 
     # Load CIFAR-10-C fog corruption
-    data = np.load('CIFAR-10-C/fog.npy')      # (10000, 32, 32, 3)
-    labels = np.load('CIFAR-10-C/labels.npy') # (10000,)
+    data = np.load('CIFAR-10-C/fog.npy')      # (50000, 32, 32, 3)
+    labels = np.load('CIFAR-10-C/labels.npy') # (50000,)
 
     # Normalize like CIFAR-10
     transform = transforms.Compose([

@@ -1,3 +1,8 @@
+if __package__:
+    from .protocol import new_run, options
+else:
+    from protocol import new_run, options
+
 import os, json, copy, random
 import numpy as np
 import torch
@@ -93,7 +98,7 @@ def get_fog_loader(batch_size=100):
     ])
 
     data = torch.stack([transform(img) for img in data])
-    labels = torch.tensor(labels)
+    labels = torch.tensor(labels, dtype=torch.long)
 
     dataset = TensorDataset(data, labels)
     return DataLoader(
@@ -108,12 +113,12 @@ def get_fog_loader(batch_size=100):
 # Training / Evaluation
 ############################################
 
-def train_one_epoch(model, loader, device):
+def train_one_epoch(model, loader, device, lr=0.01):
     model.train()
     criterion = nn.CrossEntropyLoss()
     optimizer = optim.SGD(
         model.parameters(),
-        lr=0.1,
+        lr=lr,
         momentum=0.9,
         weight_decay=5e-4,
     )
@@ -145,7 +150,7 @@ def fedavg(global_state, client_states, client_sizes):
         new_state[k] = sum(
             client_states[i][k] * (client_sizes[i] / total)
             for i in range(len(client_states))
-        )
+        ).type_as(global_state[k])
 
     return new_state
 
@@ -215,8 +220,9 @@ def eval_fog_with_tent(
         for _ in range(steps):
             tent_adapt(model, x, optimizer)
 
-        out = model(x)
-        loss = criterion(out, y)
+        with torch.no_grad():
+            out = model(x)
+            loss = criterion(out, y)
 
         total_loss += loss.item() * y.size(0)
         preds = out.argmax(dim=1)
@@ -232,17 +238,18 @@ def eval_fog_with_tent(
 ############################################
 
 def main():
+    args = options()
     set_seed()
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print("Using device:", device)
 
     num_clients = 3
-    rounds = 50
-    local_epochs = 1   # IMPORTANT: matches FedAvg baseline
+    rounds = args.rounds
     save_every = 5
 
-    os.makedirs("checkpoints_fedtta", exist_ok=True)
+    run = new_run("fedtta")
+    print("Run directory:", run)
 
     client_loaders, client_sizes = get_cifar10_client_loaders(num_clients)
     fog_loader = get_fog_loader()
@@ -253,10 +260,11 @@ def main():
     )
     global_state = copy.deepcopy(global_model.state_dict())
 
-    metrics_path = "checkpoints_fedtta/metrics.jsonl"
-    open(metrics_path, "w").close()
+    metrics_path = os.path.join(run, "metrics.jsonl")
 
     for r in range(1, rounds + 1):
+        # Evaluation consumes different amounts of RNG across methods.
+        set_seed(SEED + r)
         client_states = []
         client_losses = []
 
@@ -264,7 +272,11 @@ def main():
             model = build_model(device)
             model.load_state_dict(global_state)
 
-            loss = train_one_epoch(model, client_loaders[c], device)
+            losses = [
+                train_one_epoch(model, client_loaders[c], device, lr=args.lr)
+                for _ in range(args.local_epochs)
+            ]
+            loss = sum(losses) / len(losses)
             client_losses.append(loss)
             client_states.append(copy.deepcopy(model.state_dict()))
 
@@ -285,11 +297,14 @@ def main():
 
         ckpt = None
         if (r % save_every == 0) or (r == rounds):
-            ckpt = f"checkpoints_fedtta/round_{r:03d}.pth"
+            ckpt = f"{run}/round_{r:03d}.pth"
             atomic_torch_save(global_state, ckpt)
 
         log = {
             "round": r,
+            "local_epochs": args.local_epochs,
+            "lr": args.lr,
+            "seed": SEED,
             "fog_acc_before": fog_acc_before,
             "fog_loss_before": fog_loss_before,
             "fog_acc_after": fog_acc_after,

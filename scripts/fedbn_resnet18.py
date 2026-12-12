@@ -1,3 +1,8 @@
+if __package__:
+    from .protocol import new_run, options
+else:
+    from protocol import new_run, options
+
 import os
 import json
 import copy
@@ -97,31 +102,39 @@ def eval_fog(model, loader, device):
         total += y.size(0)
     return 100.0 * correct / total, total_loss / total
 
-def is_bn_key(k: str) -> bool:
-    # Covers BatchNorm params + running stats
-    return ("bn" in k) or ("running_mean" in k) or ("running_var" in k) or ("num_batches_tracked" in k)
+def batchnorm_keys(model):
+    # Shortcut BNs have numeric names such as layer2.0.downsample.1.
+    return {
+        f"{name}.{key}" if name else key
+        for name, module in model.named_modules()
+        if isinstance(module, nn.BatchNorm2d)
+        for key in module.state_dict()
+    }
 
-def fedavg_excluding_bn(global_state, client_states, client_sizes):
+
+def fedavg_excluding_bn(global_state, client_states, client_sizes, bn_keys):
     new_state = copy.deepcopy(global_state)
     total = float(sum(client_sizes))
 
     for k in new_state.keys():
-        if is_bn_key(k):
+        if k in bn_keys:
             # keep global BN as-is (but we won't use it; clients keep their own BN anyway)
             continue
         new_state[k] = sum(client_states[i][k] * (client_sizes[i] / total) for i in range(len(client_states)))
     return new_state
 
 def main():
+    args = options()
     set_seed()
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print("Using device:", device)
 
     num_clients = 3
-    rounds = 50
+    rounds = args.rounds
     save_every = 5
 
-    os.makedirs("checkpoints_fedbn", exist_ok=True)
+    run = new_run("fedbn")
+    print("Run directory:", run)
 
     client_loaders, client_sizes = get_cifar10_client_loaders(num_clients=num_clients)
     fog_loader = get_fog_loader()
@@ -129,15 +142,17 @@ def main():
     # Initialize server weights from pretrained CIFAR-10 checkpoint
     server_model = build_model(device)
     server_model.load_state_dict(torch.load("cifar10_resnet18.pth", map_location=device))
+    bn_keys = batchnorm_keys(server_model)
     server_state = copy.deepcopy(server_model.state_dict())
 
     # Each client keeps its own BN state across rounds
     client_states = [copy.deepcopy(server_state) for _ in range(num_clients)]
 
-    metrics_path = "checkpoints_fedbn/metrics.jsonl"
-    open(metrics_path, "w").close()
+    metrics_path = os.path.join(run, "metrics.jsonl")
 
     for r in range(1, rounds + 1):
+        # Evaluation consumes different amounts of RNG across methods.
+        set_seed(SEED + r)
         trained_client_states = []
         client_losses = []
 
@@ -145,19 +160,23 @@ def main():
             model = build_model(device)
             model.load_state_dict(client_states[c])  # load client's own state (includes BN)
 
-            loss = train_one_epoch(model, client_loaders[c], device)
+            losses = [
+                train_one_epoch(model, client_loaders[c], device, lr=args.lr)
+                for _ in range(args.local_epochs)
+            ]
+            loss = sum(losses) / len(losses)
             client_losses.append(loss)
 
             trained_client_states.append(copy.deepcopy(model.state_dict()))
 
         # Aggregate NON-BN params into server_state
-        server_state = fedavg_excluding_bn(server_state, trained_client_states, client_sizes)
+        server_state = fedavg_excluding_bn(server_state, trained_client_states, client_sizes, bn_keys)
 
         # Push server NON-BN params back to each client, but keep client BN
         for c in range(num_clients):
             updated = copy.deepcopy(trained_client_states[c])
             for k in updated.keys():
-                if not is_bn_key(k):
+                if k not in bn_keys:
                     updated[k] = server_state[k]
             client_states[c] = updated
 
@@ -175,11 +194,14 @@ def main():
 
         ckpt = None
         if (r % save_every == 0) or (r == rounds):
-            ckpt = f"checkpoints_fedbn/round_{r:03d}.pth"
+            ckpt = f"{run}/round_{r:03d}.pth"
             atomic_torch_save({"server_state": server_state, "client_states": client_states}, ckpt)
 
         log = {
             "round": r,
+            "local_epochs": args.local_epochs,
+            "lr": args.lr,
+            "seed": SEED,
             "fog_acc_mean": avg_acc,
             "fog_loss_mean": avg_loss,
             "fog_acc_clients": fog_accs,

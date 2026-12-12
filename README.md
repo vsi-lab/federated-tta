@@ -1,156 +1,62 @@
-# federated-tta
+# Federated test-time adaptation on CIFAR-10-C
 
-## Project Overview
+This branch trains a CIFAR-style ResNet-18 on clean CIFAR-10 and evaluates
+FedAvg, FedBN and FedAvg followed by Tent-style test-time adaptation
+(the FedTTA runner) on CIFAR-10-C fog. The three clients train on a seeded
+random split of the clean training set. The adaptation step runs on one
+shared evaluation stream. Clients do not exchange test-time updates.
 
-This repository studies Federated Test-Time Adaptation (FedTTA) for image classification under distribution shifts.
+## Quick start
 
-The goal is to evaluate how federated learning models perform when test data is corrupted by adverse visual conditions such as fog, snow, frost, and brightness changes, and how test-time adaptation can improve robustness without accessing source training data during evaluation.
-
-Experiments are conducted on:
-
-- CIFAR-10 → CIFAR-10-C
-- ImageNet → ImageNet-C
-
-## Implemented Methods
-
-### Federated Learning Baselines
-
-- FedAvg
-- FedSGD
-- FedProx
-- FedBN
-
-### Federated Domain Adaptation / Robustness Baselines
-
-- SemiFDA
-- FDKD
-- FedPP-UDA
-
-### Proposed Method
-
-- FedTTA
-
-FedTTA uses test-time adaptation with entropy minimization and tracks both before-adaptation and after-adaptation performance.
-
-## Experimental Setup
-
-### Datasets
-
-- CIFAR-10-C
-- ImageNet-C
-
-### Corruptions
-
-- Fog
-- Snow
-- Frost
-- Brightness
-
-### Federation Settings
-
-- IID
-- Dirichlet / class imbalance
-- Volume imbalance
-- Integrated imbalance, combining class and volume imbalance
-
-### Federation Sizes
-
-Experiments include:
-
-- K = 2
-- K = 3
-- K = 5
-- K = 10
-
-The main experiments use 5 clients, while scalability experiments evaluate multiple federation sizes.
-
-### Metrics
-
-The experiments log:
-
-- Accuracy
-- Loss
-- Before-adaptation accuracy
-- After-adaptation accuracy
-- Before-adaptation loss
-- After-adaptation loss
-- Per-round convergence metrics
-
-## Repository Organization
-
-```text
-scripts/              CIFAR-10-C experiment scripts
-scripts_imagenetc/    ImageNet-C experiment scripts
-scripts_tiny/         Tiny-ImageNet-C baseline scripts
-datasets/             Dataset loading utilities
-exp_checkpoints/      Experiment metrics and checkpoint result folders
-figures/              Final convergence plots
-logs/                 CIFAR-10-C logs
-logs_imagenetc/       ImageNet-C logs
-```
-
-Large model weight files such as `.pth`, `.pt`, and `.ckpt` should not be tracked in GitHub. The repository mainly stores code, metrics, logs, summaries, and figures.
-
-## Current Status
-
-The repository currently includes:
-
-- CIFAR-10-C experiments under multiple corruptions
-- ImageNet-C experiments under multiple corruptions
-- IID and non-IID settings
-- 50-round main experiments
-- 25-round scalability experiments
-- FedAvg, FedSGD, FedProx, FedBN, SemiFDA, FDKD, FedPP-UDA, and FedTTA results
-- Final convergence plots for CIFAR-10-C and ImageNet-C
-- Organized experiment metrics under `exp_checkpoints/`
-
-Overall, FedTTA shows stronger robustness under corrupted test distributions compared to standard federated baselines, especially under severe non-IID settings.
-
-## Running Experiments
-
-Example CIFAR-10-C runs:
+Run from the repository root in a virtual environment. Install a compatible
+PyTorch and torchvision pair for your device.
 
 ```bash
+python -m pip install -r requirements.txt
+python -m unittest discover -s tests
+python train_resnet18.py
+```
+
+Training downloads CIFAR-10 to data/ and writes cifar10_resnet18.pth.
+Reuse that same checkpoint for all comparisons. Extract fog.npy and
+labels.npy from [CIFAR-10-C](https://zenodo.org/records/2535967) into
+CIFAR-10-C/ (50,000 images and corresponding labels).
+
+```bash
+python eval_resnet18.py
 python scripts/fedavg_resnet18.py
 python scripts/fedbn_resnet18.py
-python scripts/fedprox_resnet18.py
-python scripts/fedsgd_resnet18.py
 python scripts/fedtta_resnet18.py
 ```
 
-Example ImageNet-C runs:
+Each runner defaults to three clients, 50 rounds, one local epoch and
+SGD learning rate 0.01. The optimizer restarts each local epoch.
+For a short run, pass --rounds 1. Set --local-epochs and --lr explicitly
+for ablations. Each run creates a fresh runs/<method>-<id>/ directory
+with metrics.jsonl and checkpoints every five rounds and on the final
+round. client_loss averages each client's epoch losses.
 
-```bash
-python scripts_imagenetc/fedbn_imagenetc.py
-python scripts_imagenetc/fedtta_imagenetc.py
-python scripts_imagenetc/eval_source_resnet18.py
-python scripts_imagenetc/eval_source_resnet50.py
-```
+## Interpreting results
 
-Example SOTA baseline runs:
+- ResNet evaluations pool all five fog severities in file order.
+- FedBN keeps all BatchNorm parameters and buffers on each client,
+  including shortcut layers. It reports mean client accuracy on the same
+  fog set. Each checkpoint includes the client states needed for evaluation.
+- FedTTA evaluates the unadapted global model in evaluation mode, then
+  adapts a copy using batch statistics and one entropy-minimization step
+  per batch (Adam, 0.001). It scores that same batch after the step.
+  Labels are used only for scoring during evaluation. Adaptation persists
+  across batches and severities within a round. The next round starts
+  from the unadapted global state. The before/after comparison includes
+  the switch to batch statistics as well as the parameter updates.
+- The separate ConvNeXt demo uses train_convnext_tiny.py followed by
+  eval_convnext_tiny.py and reports only severity 3 by default.
 
-```bash
-python scripts/run_semifda_cifar10c.py
-python scripts/run_fdkd_cifar10c.py
-python scripts/run_fedppuda_cifar10c.py
-python scripts_imagenetc/run_semifda_imagenetc.py
-python scripts_imagenetc/run_fedppuda_imagenetc.py
-```
+## Historical results
 
-## Results
-
-Result summaries are available in:
-
-```text
-sota_results.md
-imagenetc_results_iidnoniid.md
-exp_checkpoints/
-figures/
-```
-
-Final convergence plots are stored in:
-
-```text
-figures/convergence_cifar10c_fog_4x2_8models.png
-figures/convergence_imagenetc_fog_4x2_8models.png
-```
+Tracked checkpoints_*/metrics.jsonl and figures/ predate these fixes.
+The previous scripts used different local epochs and learning rates
+(FedAvg 20/0.001, FedBN 1/0.01, FedTTA 1/0.1). The settings of every
+archived run cannot be inferred from the logs. Rerun before drawing
+comparative conclusions. ImageNet-C, non-IID and additional baselines
+described in earlier documentation are outside this main-branch snapshot.

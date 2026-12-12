@@ -1,3 +1,8 @@
+if __package__:
+    from .protocol import new_run, options
+else:
+    from protocol import new_run, options
+
 import os, json, copy, random
 import numpy as np
 import torch
@@ -86,8 +91,8 @@ def get_fog_loader(batch_size=100):
       CIFAR-10-C/fog.npy
       CIFAR-10-C/labels.npy
     """
-    data = np.load("CIFAR-10-C/fog.npy")       # (10000, 32, 32, 3)
-    labels = np.load("CIFAR-10-C/labels.npy")  # (10000,)
+    data = np.load("CIFAR-10-C/fog.npy")       # (50000, 32, 32, 3)
+    labels = np.load("CIFAR-10-C/labels.npy")  # (50000,)
 
     transform = transforms.Compose([
         transforms.ToTensor(),
@@ -107,7 +112,7 @@ def get_fog_loader(batch_size=100):
 # -----------------------------
 # Train / Eval
 # -----------------------------
-def train_one_epoch(model, loader, device, lr=1e-3):
+def train_one_epoch(model, loader, device, lr=0.01):
     model.train()
     criterion = nn.CrossEntropyLoss()
     optimizer = optim.SGD(model.parameters(), lr=lr, momentum=0.9, weight_decay=5e-4)
@@ -179,17 +184,18 @@ def fedavg(global_state, client_states, client_sizes):
 # Main
 # -----------------------------
 def main():
+    args = options()
     set_seed()
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print("Using device:", device)
 
     num_clients = 3
-    rounds = 50
-    local_epochs = 20
+    rounds = args.rounds
     save_every = 5
 
-    os.makedirs("checkpoints_fedavg_le20", exist_ok=True)
+    run = new_run("fedavg")
+    print("Run directory:", run)
 
     client_loaders, client_sizes = get_cifar10_client_loaders(num_clients)
     fog_loader = get_fog_loader()
@@ -198,11 +204,11 @@ def main():
     global_model.load_state_dict(torch.load("cifar10_resnet18.pth", map_location=device))
     global_state = copy.deepcopy(global_model.state_dict())
 
-    metrics_path = "checkpoints_fedavg_le20/metrics.jsonl"
-    if not os.path.exists(metrics_path):
-        open(metrics_path, "w").close()
+    metrics_path = os.path.join(run, "metrics.jsonl")
 
     for r in range(1, rounds + 1):
+        # Evaluation consumes different amounts of RNG across methods.
+        set_seed(SEED + r)
         client_states = []
         client_losses = []
 
@@ -210,9 +216,11 @@ def main():
             model = build_model(device)
             model.load_state_dict(global_state)
 
-            loss = 0.0
-            for _ in range(local_epochs):
-                loss = train_one_epoch(model, client_loaders[c], device)
+            losses = [
+                train_one_epoch(model, client_loaders[c], device, lr=args.lr)
+                for _ in range(args.local_epochs)
+            ]
+            loss = sum(losses) / len(losses)
 
             client_losses.append(loss)
             client_states.append(copy.deepcopy(model.state_dict()))
@@ -224,23 +232,26 @@ def main():
 
         ckpt = None
         if (r % save_every == 0) or (r == rounds):
-            ckpt = f"checkpoints_fedavg_le20/round_{r:03d}.pth"
+            ckpt = f"{run}/round_{r:03d}.pth"
             atomic_torch_save(global_state, ckpt)
 
         log = {
             "round": r,
+            "local_epochs": args.local_epochs,
+            "lr": args.lr,
+            "seed": SEED,
             "fog_acc": fog_acc,
             "fog_loss": fog_loss,
             "client_loss": client_losses,
             "checkpoint": ckpt,
         }
 
-        print(f"[FedAvg-LE20 Round {r:03d}] fog_acc={fog_acc:.2f}%")
+        print(f"[FedAvg Round {r:03d}] fog_acc={fog_acc:.2f}%")
 
         with open(metrics_path, "a") as f:
             f.write(json.dumps(log) + "\n")
 
-    print("FedAvg-LE20 complete. Metrics:", metrics_path)
+    print("FedAvg complete. Metrics:", metrics_path)
 
 
 if __name__ == "__main__":
