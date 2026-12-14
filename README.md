@@ -1,6 +1,8 @@
-# Federated test-time adaptation on CIFAR-10-C
+# FedTTA on CIFAR-10-C
 
-This branch trains a CIFAR-style ResNet-18 on clean CIFAR-10 and evaluates
+Hunmin Lee, Tanya Evita George and Eungjoo Lee. *FedTTA: Enabling Robust Federated Test-Time Adaptation in Adverse Weather for Distributed Surveillance*. [SPIE Real-Time Image Processing and Deep Learning, 2026](https://spie.org/DS26/conferencedetails/real-time-image-processing-and-deep-learning).
+
+This implementation trains a CIFAR-style ResNet-18 on clean CIFAR-10 and evaluates
 FedAvg, FedBN and FedAvg followed by Tent-style test-time adaptation
 (the FedTTA runner) on CIFAR-10-C fog. The three clients train on a seeded
 random split of the clean training set. The adaptation step runs on one
